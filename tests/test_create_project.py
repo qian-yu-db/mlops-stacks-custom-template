@@ -9,7 +9,6 @@ from utils import (
     markdown_checker_configs,
     paths,
     generated_project_dir,
-    parametrize_by_cloud,
     parametrize_by_project_generation_params,
 )
 from unittest import mock
@@ -21,29 +20,18 @@ TEST_PROJECT_NAME = "27896cf3-bb3e-476e-8129-96df0406d5c7"
 TEST_PROJECT_DIRECTORY = "27896cf3_bb3e_476e_8129_96df0406d5c7"
 DEFAULT_PARAM_VALUES = {
     "input_default_branch": "main",
-    "input_release_branch": "release",
+    "input_release_branch": "feature",
     "input_read_user_group": "users",
-    "input_include_feature_store": "no",
+    "input_include_feature_store": "yes",
     "input_include_mlflow_recipes": "no",
-    "input_include_models_in_unity_catalog": "no",
-    "input_schema_name": "schema_name",
+    "input_include_models_in_unity_catalog": "yes",
+    "input_schema_name": "edsvoya_operations",
     "input_unity_catalog_read_user_group": "account users",
-    "input_inference_table_name": "dummy.schema.table",
 }
 DEFAULT_PARAMS_AZURE = {
     "input_cloud": "azure",
-    "input_databricks_staging_workspace_host": "https://adb-xxxx.xx.azuredatabricks.net",
-    "input_databricks_prod_workspace_host": "https://adb-xxxx.xx.azuredatabricks.net",
-}
-DEFAULT_PARAMS_AWS = {
-    "input_cloud": "aws",
-    "input_databricks_staging_workspace_host": "https://your-staging-workspace.cloud.databricks.com",
-    "input_databricks_prod_workspace_host": "https://your-prod-workspace.cloud.databricks.com",
-}
-DEFAULT_PARAMS_GCP = {
-    "input_cloud": "gcp",
-    "input_databricks_staging_workspace_host": "https://your-staging-workspace.gcp.databricks.com",
-    "input_databricks_prod_workspace_host": "https://your-prod-workspace.gcp.databricks.com",
+    "input_databricks_staging_workspace_host": "https://adb-4122761581238891.11.azuredatabricks.net",
+    "input_databricks_prod_workspace_host": "https://adb-3561884492147148.8.azuredatabricks.net",
 }
 
 
@@ -86,9 +74,6 @@ def assert_no_disallowed_strings_in_files(
 def test_no_template_strings_after_param_substitution(
     cloud, include_models_in_unity_catalog, generated_project_dir
 ):
-    if cloud == "gcp" and include_models_in_unity_catalog == "yes":
-        # Skip test for GCP with Unity Catalog
-        return
     assert_no_disallowed_strings_in_files(
         file_paths=[
             os.path.join(generated_project_dir, path)
@@ -106,7 +91,6 @@ def test_no_databricks_workspace_urls():
     assert_no_disallowed_strings_in_files(
         file_paths=test_paths,
         disallowed_strings=[
-            "azuredatabricks.net",
             "cloud.databricks.com",
             "gcp.databricks.com",
         ],
@@ -129,14 +113,11 @@ def test_no_databricks_doc_strings_before_project_generation():
 @pytest.mark.large
 @parametrize_by_project_generation_params
 def test_markdown_links(cloud, include_models_in_unity_catalog, generated_project_dir):
-    if cloud == "gcp" and include_models_in_unity_catalog == "yes":
-        # Skip test for GCP with Unity Catalog
-        return
     markdown_checker_configs(generated_project_dir)
     subprocess.run(
         """
         npm install -g markdown-link-check@3.10.3
-        find . -name \*.md -print0 | xargs -0 -n1 markdown-link-check -c ./checker-config.json
+        find . -name \\*.md -print0 | xargs -0 -n1 markdown-link-check -c ./checker-config.json
         """,
         shell=True,
         check=True,
@@ -187,28 +168,17 @@ def test_generate_project_with_default_values(
     - The default param values in the substitution logic in the pre_gen_project.py hook are up to date.
     - The default param values in the help strings in databricks_template_schema.json are up to date.
     """
-    if cloud == "gcp" and include_models_in_unity_catalog == "yes":
-        # Skip test for GCP with Unity Catalog
-        return
     context = {
         "input_project_name": TEST_PROJECT_NAME,
         "input_root_dir": TEST_PROJECT_NAME,
         "input_cloud": cloud,
         "input_cicd_platform": cicd_platform,
     }
-    # Testing that Azure is the default option.
-    if cloud == "azure":
-        del context["input_cloud"]
     generate(tmpdir, databricks_cli, context=context)
     test_file_contents = (
         tmpdir / TEST_PROJECT_NAME / "_params_testing_only.txt"
     ).read_text("utf-8")
-    if cloud == "azure":
-        params = {**DEFAULT_PARAM_VALUES, **DEFAULT_PARAMS_AZURE}
-    elif cloud == "aws":
-        params = {**DEFAULT_PARAM_VALUES, **DEFAULT_PARAMS_AWS}
-    elif cloud == "gcp":
-        params = {**DEFAULT_PARAM_VALUES, **DEFAULT_PARAMS_GCP}
+    params = {**DEFAULT_PARAM_VALUES, **DEFAULT_PARAMS_AZURE}
     for param, value in params.items():
         assert f"{param}={value}" in test_file_contents
 
@@ -240,50 +210,6 @@ def prepareContext(
 
 
 @parametrize_by_project_generation_params
-def test_generate_project_check_delta_output(
-    tmpdir,
-    databricks_cli,
-    cloud,
-    cicd_platform,
-    setup_cicd_and_project,
-    include_feature_store,
-    include_mlflow_recipes,
-    include_models_in_unity_catalog,
-):
-    """
-    Asserts the behavior of Delta Table-related artifacts when generating MLOps Stacks.
-    """
-    if cloud == "gcp" and include_models_in_unity_catalog == "yes":
-        # Skip test for GCP with Unity Catalog
-        return
-    context = prepareContext(
-        cloud,
-        cicd_platform,
-        setup_cicd_and_project,
-        include_feature_store,
-        include_mlflow_recipes,
-        include_models_in_unity_catalog,
-    )
-    generate(tmpdir, databricks_cli, context=context)
-    delta_notebook_path = (
-        tmpdir
-        / TEST_PROJECT_NAME
-        / TEST_PROJECT_DIRECTORY
-        / "training"
-        / "notebooks"
-        / "Train.py"
-    )
-    if (
-        setup_cicd_and_project != "CICD_Only"
-        and include_mlflow_recipes == "no"
-        and include_feature_store == "no"
-    ):
-        assert os.path.isfile(delta_notebook_path)
-    else:
-        assert not os.path.isfile(delta_notebook_path)
-
-
-@parametrize_by_project_generation_params
 def test_generate_project_check_feature_store_output(
     tmpdir,
     databricks_cli,
@@ -295,11 +221,8 @@ def test_generate_project_check_feature_store_output(
     include_models_in_unity_catalog,
 ):
     """
-    Asserts the behavior of feature store-related artifacts when generating MLOps Stacks.
+    Asserts that Feature Store artifacts are always included (hardcoded in this custom template).
     """
-    if cloud == "gcp" and include_models_in_unity_catalog == "yes":
-        # Skip test for GCP with Unity Catalog
-        return
     context = prepareContext(
         cloud,
         cicd_platform,
@@ -317,14 +240,12 @@ def test_generate_project_check_feature_store_output(
         / "notebooks"
         / "GenerateAndWriteFeatures.py"
     )
-    if setup_cicd_and_project != "CICD_Only" and include_feature_store == "yes":
-        assert os.path.isfile(fs_notebook_path)
-    else:
-        assert not os.path.isfile(fs_notebook_path)
+    # Feature Store is always included
+    assert os.path.isfile(fs_notebook_path)
 
 
 @parametrize_by_project_generation_params
-def test_generate_project_check_recipe_output(
+def test_generate_project_no_recipe_output(
     tmpdir,
     databricks_cli,
     cloud,
@@ -335,11 +256,8 @@ def test_generate_project_check_recipe_output(
     include_models_in_unity_catalog,
 ):
     """
-    Asserts the behavior of MLflow Recipes-related artifacts when generating MLOps Stacks.
+    Asserts that MLflow Recipes files are never included (hardcoded out in this custom template).
     """
-    if cloud == "gcp" and include_models_in_unity_catalog == "yes":
-        # Skip test for GCP with Unity Catalog
-        return
     context = prepareContext(
         cloud,
         cicd_platform,
@@ -357,10 +275,76 @@ def test_generate_project_check_recipe_output(
         / "notebooks"
         / "TrainWithMLflowRecipes.py"
     )
-    if setup_cicd_and_project != "CICD_Only" and include_mlflow_recipes == "yes":
-        assert os.path.isfile(recipe_notebook_path)
-    else:
-        assert not os.path.isfile(recipe_notebook_path)
+    # MLflow Recipes is never included
+    assert not os.path.isfile(recipe_notebook_path)
+
+
+@parametrize_by_project_generation_params
+def test_generate_project_no_cicd_dirs(
+    tmpdir,
+    databricks_cli,
+    cloud,
+    cicd_platform,
+    setup_cicd_and_project,
+    include_feature_store,
+    include_mlflow_recipes,
+    include_models_in_unity_catalog,
+):
+    """
+    Ensures no CI/CD directories are present in the generated project.
+    """
+    context = prepareContext(
+        cloud,
+        cicd_platform,
+        setup_cicd_and_project,
+        include_feature_store,
+        include_mlflow_recipes,
+        include_models_in_unity_catalog,
+    )
+    generate(tmpdir, databricks_cli, context=context)
+    project_dir = tmpdir / TEST_PROJECT_NAME
+    # No CI/CD directories should be generated
+    assert not os.path.isdir(project_dir / ".github")
+    assert not os.path.isdir(project_dir / ".azure")
+    assert not os.path.isdir(project_dir / ".gitlab")
+
+
+@parametrize_by_project_generation_params
+def test_generated_project_targets(
+    tmpdir,
+    databricks_cli,
+    cloud,
+    cicd_platform,
+    setup_cicd_and_project,
+    include_feature_store,
+    include_mlflow_recipes,
+    include_models_in_unity_catalog,
+):
+    """
+    Asserts the generated databricks.yml contains only staging and prod targets.
+    """
+    context = prepareContext(
+        cloud,
+        cicd_platform,
+        setup_cicd_and_project,
+        include_feature_store,
+        include_mlflow_recipes,
+        include_models_in_unity_catalog,
+    )
+    generate(tmpdir, databricks_cli, context=context)
+    databricks_yml = (
+        tmpdir
+        / TEST_PROJECT_NAME
+        / TEST_PROJECT_DIRECTORY
+        / "databricks.yml"
+    ).read_text("utf-8")
+    assert "staging:" in databricks_yml
+    assert "prod:" in databricks_yml
+    assert "dev:" not in databricks_yml
+    assert "test:" not in databricks_yml
+    # Check hardcoded catalog names
+    assert "edsvoya_p_stg" in databricks_yml
+    assert "edsvoya_prod" in databricks_yml
 
 
 @pytest.mark.parametrize(
@@ -372,22 +356,16 @@ def test_generate_project_check_recipe_output(
         "#ml/dashboard",
     ],
 )
-@parametrize_by_cloud
 def test_workspace_dir_strip_query_params(
-    tmpdir, databricks_cli, cloud, workspace_url_suffix
+    tmpdir, databricks_cli, workspace_url_suffix
 ):
-    workspace_host = {
-        "aws": "https://dbc-my-aws-workspace.cloud.databricks.com",
-        "azure": "https://adb-mycoolworkspace.11.azuredatabricks.net",
-        "gcp": "https://dbc-my-gcp-workspace.gcp.databricks.com",
-    }[cloud]
+    workspace_host = "https://adb-mycoolworkspace.11.azuredatabricks.net"
     workspace_url = f"{workspace_host}{workspace_url_suffix}"
     context = {
         "input_project_name": TEST_PROJECT_NAME,
         "input_root_dir": TEST_PROJECT_NAME,
         "input_databricks_staging_workspace_host": workspace_url,
         "input_databricks_prod_workspace_host": workspace_url,
-        "input_cloud": cloud,
     }
     generate(tmpdir, databricks_cli, context=context)
     test_file_contents = (

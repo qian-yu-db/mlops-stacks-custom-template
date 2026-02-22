@@ -1,0 +1,7 @@
+{
+    "input_project_name": "example-project",
+    "input_root_dir": "example-project",
+    "input_databricks_staging_workspace_host": "https://adb-4122761581238891.11.azuredatabricks.net",
+    "input_databricks_prod_workspace_host": "https://adb-3561884492147148.8.azuredatabricks.net",
+    "input_read_user_group": "users"
+}

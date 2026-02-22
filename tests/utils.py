@@ -13,67 +13,29 @@ AZURE_DEFAULT_PARAMS = {
     "input_project_name": "my-mlops-project",
     "input_cloud": "azure",
     "input_cicd_platform": "github_actions",
-    "input_databricks_staging_workspace_host": "https://adb-xxxx.xx.azuredatabricks.net",
-    "input_databricks_prod_workspace_host": "https://adb-xxxx.xx.azuredatabricks.net",
+    "input_databricks_staging_workspace_host": "https://adb-4122761581238891.11.azuredatabricks.net",
+    "input_databricks_prod_workspace_host": "https://adb-3561884492147148.8.azuredatabricks.net",
     "input_default_branch": "main",
-    "input_release_branch": "release",
+    "input_release_branch": "feature",
     "input_read_user_group": "users",
-    "input_include_feature_store": "no",
+    "input_include_feature_store": "yes",
     "input_include_mlflow_recipes": "no",
-    "input_include_models_in_unity_catalog": "no",
-    "input_schema_name": "schema_name",
+    "input_include_models_in_unity_catalog": "yes",
+    "input_schema_name": "edsvoya_operations",
     "input_unity_catalog_read_user_group": "account users",
-    "input_inference_table_name": "dummy.schema.table",
+    "input_staging_catalog_name": "edsvoya_p_stg",
+    "input_prod_catalog_name": "edsvoya_prod",
+    "input_test_catalog_name": "edsvoya_p_stg",
+    "input_docker_image": "databricksfieldeng/mlopsstacks:latest",
 }
-
-AWS_DEFAULT_PARAMS = {
-    **AZURE_DEFAULT_PARAMS,
-    "input_cloud": "aws",
-    "input_databricks_staging_workspace_host": "https://your-staging-workspace.cloud.databricks.com",
-    "input_databricks_prod_workspace_host": "https://your-prod-workspace.cloud.databricks.com",
-}
-
-GCP_DEFAULT_PARAMS = {
-    **AZURE_DEFAULT_PARAMS,
-    "input_cloud": "gcp",
-    "input_databricks_staging_workspace_host": "https://your-staging-workspace.gcp.databricks.com",
-    "input_databricks_prod_workspace_host": "https://your-prod-workspace.gcp.databricks.com",
-}
-
-
-def parametrize_by_cloud(fn):
-    @wraps(fn)
-    @pytest.mark.parametrize("cloud", ["aws", "azure", "gcp"])
-    def wrapper(*args, **kwargs):
-        return fn(*args, **kwargs)
-
-    return wrapper
 
 
 def parametrize_by_project_generation_params(fn):
-    @pytest.mark.parametrize("cloud", ["aws", "azure", "gcp"])
+    """Simplified parametrize: Azure-only, UC+FeatureStore always on, no recipes."""
     @pytest.mark.parametrize(
-        "cicd_platform",
+        "cloud,cicd_platform,setup_cicd_and_project,include_feature_store,include_mlflow_recipes,include_models_in_unity_catalog",
         [
-            "github_actions",
-            "github_actions_for_github_enterprise_servers",
-            "azure_devops",
-        ],
-    )
-    @pytest.mark.parametrize(
-        "setup_cicd_and_project,include_feature_store,include_mlflow_recipes,include_models_in_unity_catalog",
-        [
-            ("CICD_and_Project", "no", "no", "no"),
-            ("CICD_and_Project", "no", "no", "yes"),
-            ("CICD_and_Project", "no", "yes", "no"),
-            ("CICD_and_Project", "yes", "no", "no"),
-            ("CICD_and_Project", "yes", "no", "yes"),
-            ("Project_Only", "no", "no", "no"),
-            ("Project_Only", "no", "no", "yes"),
-            ("Project_Only", "no", "yes", "no"),
-            ("Project_Only", "yes", "no", "no"),
-            ("Project_Only", "yes", "no", "yes"),
-            ("CICD_Only", "no", "no", "no"),
+            ("azure", "github_actions", "CICD_and_Project", "yes", "no", "yes"),
         ],
     )
     @wraps(fn)
@@ -98,30 +60,24 @@ def generated_project_dir(
         "input_setup_cicd_and_project": setup_cicd_and_project,
         "input_root_dir": "my-mlops-project",
         "input_cloud": cloud,
+        "input_cicd_platform": cicd_platform,
+        "input_databricks_staging_workspace_host": "https://adb-4122761581238891.11.azuredatabricks.net",
+        "input_databricks_prod_workspace_host": "https://adb-3561884492147148.8.azuredatabricks.net",
+        "input_default_branch": "main",
+        "input_release_branch": "feature",
+        "input_project_name": "my-mlops-project",
+        "input_include_feature_store": include_feature_store,
+        "input_include_mlflow_recipes": include_mlflow_recipes,
+        "input_read_user_group": "users",
+        "input_include_models_in_unity_catalog": include_models_in_unity_catalog,
+        "input_schema_name": "edsvoya_operations",
+        "input_unity_catalog_read_user_group": "account users",
+        "input_inference_table_name": "edsvoya_p_stg.my_mlops_project.predictions",
+        "input_staging_catalog_name": "edsvoya_p_stg",
+        "input_prod_catalog_name": "edsvoya_prod",
+        "input_test_catalog_name": "edsvoya_p_stg",
+        "input_docker_image": "databricksfieldeng/mlopsstacks:latest",
     }
-    if setup_cicd_and_project != "Project_Only":
-        params.update(
-            {
-                "input_cicd_platform": cicd_platform,
-                "input_databricks_staging_workspace_host": "https://adb-3214.67.azuredatabricks.net",
-                "input_databricks_prod_workspace_host": "https://adb-345.89.azuredatabricks.net",
-                "input_default_branch": "main",
-                "input_release_branch": "release",
-            }
-        )
-    if setup_cicd_and_project != "CICD_Only":
-        params.update(
-            {
-                "input_project_name": "my-mlops-project",
-                "input_include_feature_store": include_feature_store,
-                "input_include_mlflow_recipes": include_mlflow_recipes,
-                "input_read_user_group": "users",
-                "input_include_models_in_unity_catalog": include_models_in_unity_catalog,
-                "input_schema_name": "schema_name",
-                "input_unity_catalog_read_user_group": "account users",
-                "input_inference_table_name": "dummy.schema.table",
-            }
-        )
     generate(tmpdir, databricks_cli, params)
     return tmpdir
 
@@ -136,8 +92,8 @@ def markdown_checker_configs(tmpdir):
     markdown_checker_config_dict = {
         "ignorePatterns": [
             {"pattern": "http://127.0.0.1:5000"},
-            {"pattern": "https://adb-3214.67.azuredatabricks.net*"},
-            {"pattern": "https://adb-345.89.azuredatabricks.net*"},
+            {"pattern": "https://adb-4122761581238891.11.azuredatabricks.net*"},
+            {"pattern": "https://adb-3561884492147148.8.azuredatabricks.net*"},
         ],
         "httpHeaders": [
             {
@@ -154,16 +110,8 @@ def markdown_checker_configs(tmpdir):
 
 
 def generate(directory, databricks_cli, context):
-    if context.get("input_cloud") == "aws":
-        default_params = AWS_DEFAULT_PARAMS
-    elif context.get("input_cloud") == "gcp":
-        if context.get("input_include_models_in_unity_catalog") == "yes":
-            return
-        default_params = GCP_DEFAULT_PARAMS
-    else:
-        default_params = AZURE_DEFAULT_PARAMS
     params = {
-        **default_params,
+        **AZURE_DEFAULT_PARAMS,
         **context,
     }
     json_string = json.dumps(params)
